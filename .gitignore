@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.DS_Store
+
+# Local-only research/impl packs and measurement scratch (do not publish)
+.impl-pack-*
+impl-pack-*
+_measure_*
+_stc_*
+*.tar.gz
+pytest-baseline.txt
+_stc_ship_prep_patch_default_on.py
