@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
 
@@ -21,6 +22,12 @@ ANTHROPIC_KEY = "sk-ant-SECRET-123456"
 GOOGLE_KEY = "AIza-google-SECRET-99"
 
 
+def _host_matches(url: str, domain: str) -> bool:
+    """True when the URL host is the domain itself or a subdomain of it (dot boundary)."""
+    host = (urlsplit(url).hostname or "").rstrip(".").lower()
+    return host == domain or host.endswith("." + domain)
+
+
 class JsonCaller:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, str], dict[str, object]]] = []
@@ -28,9 +35,9 @@ class JsonCaller:
     def post_json(self, url: str, headers: dict[str, str], payload: dict[str, object], timeout: float) -> dict[str, object]:
         self.calls.append((url, dict(headers), payload))
         body = json.dumps({"independent_ai_risk_percent": 41})
-        if "anthropic.com" in url:
+        if _host_matches(url, "anthropic.com"):
             return {"content": [{"type": "text", "text": body}]}
-        if "googleapis.com" in url:
+        if _host_matches(url, "googleapis.com"):
             return {"candidates": [{"content": {"parts": [{"text": body}]}}]}
         return {"choices": [{"message": {"content": body}}]}
 

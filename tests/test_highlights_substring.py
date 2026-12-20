@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -52,6 +53,12 @@ def _user_text(payload: dict[str, object]) -> str:
     return ""
 
 
+def _host_matches(url: str, domain: str) -> bool:
+    """True when the URL host is the domain itself or a subdomain of it (dot boundary)."""
+    host = (urlsplit(url).hostname or "").rstrip(".").lower()
+    return host == domain or host.endswith("." + domain)
+
+
 class SplitCaller:
     def __init__(self, highlight: dict[str, object] | None = None, *, highlight_raw: str | None = None) -> None:
         self.urls: list[str] = []
@@ -76,9 +83,9 @@ class SplitCaller:
             content = self.highlight_raw if self.highlight_raw is not None else json.dumps(self.highlight or {})
         else:
             content = json.dumps({"label": "human", "ai_probability": 0.2})
-        if "generativelanguage.googleapis.com" in url:
+        if _host_matches(url, "generativelanguage.googleapis.com"):
             return {"candidates": [{"content": {"parts": [{"text": content}]}}]}
-        if url.startswith("https://api.anthropic.com"):
+        if urlsplit(url).scheme == "https" and _host_matches(url, "api.anthropic.com"):
             return {"content": [{"text": content}]}
         return {"choices": [{"message": {"content": content}}]}
 
