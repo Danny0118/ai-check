@@ -54,7 +54,7 @@ from app.short_text_caution import (
     short_text_caution_fields,
     short_text_caution_flag_enabled,
 )
-from app.i18n import catalog, normalize_lang
+from app.i18n import LANG_IDS, catalog, normalize_lang
 from app.decision import decide
 from app.evasion import is_evasion_request
 from app.fuse import (
@@ -813,7 +813,10 @@ def create_app(caller: ChatCaller | None = None) -> FastAPI:
 
     def _page(request: Request, markup: str) -> HTMLResponse:
         response = HTMLResponse(markup)
-        response.set_cookie("ai_check_lang", _ui_lang(request), max_age=60 * 60 * 24 * 400, samesite="lax")
+        # Only a language id from the fixed LANG_IDS allowlist is written to the cookie.
+        lang = _ui_lang(request)
+        cookie_lang = lang if lang in LANG_IDS else "zh-Hant"
+        response.set_cookie("ai_check_lang", cookie_lang, max_age=60 * 60 * 24 * 400, samesite="lax")
         return response
 
     def _model_requires_rules(body: ScoreIn) -> bool:

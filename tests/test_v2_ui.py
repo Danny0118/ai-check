@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import re
-from html import escape, unescape
+from html import escape
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -232,9 +233,27 @@ ABOUT_VERIFY_LEAVES_PERCENT = {
 K1_ZH = "訊號不足，唔代表低風險"
 
 
+class _CharRefText(HTMLParser):
+    """Collects text content; character references are decoded by the parser."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def _decode_char_refs(fragment: str) -> str:
+    parser = _CharRefText()
+    parser.feed(fragment)
+    parser.close()
+    return "".join(parser.parts)
+
+
 def _within_gloss(lang: str, text: str) -> bool:
     """DELTA-001 §1: ≤5 counted characters (zh-Hant) or ≤3 words (en); punctuation is not counted."""
-    text = unescape(text).strip()
+    text = _decode_char_refs(text).strip()
     if lang == "zh-Hant":
         return len(GLOSS_UNIT.findall(text)) <= 5
     return len(text.split()) <= 3
