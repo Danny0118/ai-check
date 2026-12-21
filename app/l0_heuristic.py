@@ -32,7 +32,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from app.chunking import AGGREGATION_RULE, round_percent, text_windows, tokenize, token_count, weighted_mean
+from app.chunking import AGGREGATION_RULE, round_percent, text_windows, tokenize, token_count, token_spans, weighted_mean
 from app.copy import L0_METHOD_ID
 from app.l0_path_b import CuePathBDebug, apply_path_b
 from app.lang_signals import COMMA_CHARS, MARKER_RE, function_words_for
@@ -48,6 +48,8 @@ L0_SPAN_MIN_INTENSITY = 0.75
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|(?<=[。！？\u061f\u06d4\u0964\u0965])\s*|\n+")
 
 _W1, _W2, _W3, _W4, _W5, _W6 = 0.28, 0.22, 0.18, 0.14, 0.10, 0.08
+
+_PARAGRAPH_SPLIT = re.compile(r"\n\s*\n")
 
 
 @dataclass(frozen=True)
@@ -87,12 +89,41 @@ def _sentences(text: str) -> list[str]:
     return parts or [text.strip()]
 
 
+def _stripped_piece_ranges(text: str, splitter: re.Pattern[str]) -> list[tuple[int, int]]:
+    """[start, end) ranges of the non-empty stripped pieces that `splitter.split(text)` would give."""
+    pieces: list[tuple[int, int]] = []
+    pos = 0
+    for match in splitter.finditer(text):
+        pieces.append((pos, match.start()))
+        pos = match.end()
+    pieces.append((pos, len(text)))
+    ranges: list[tuple[int, int]] = []
+    for start, end in pieces:
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end - 1].isspace():
+            end -= 1
+        if start < end:
+            ranges.append((start, end))
+    return ranges
+
+
 def _paragraphs(text: str) -> list[str]:
     """Blank-line paragraphs, else the whole text. Shared with the span method."""
-    paragraphs = [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
+    paragraphs = [part.strip() for part in _PARAGRAPH_SPLIT.split(text) if part.strip()]
     if not paragraphs:
         paragraphs = [text]
     return paragraphs
+
+
+def _paragraph_ranges(text: str) -> list[tuple[int, int]]:
+    """Character ranges of `_paragraphs(text)` inside `text`."""
+    return _stripped_piece_ranges(text, _PARAGRAPH_SPLIT) or [(0, len(text))]
+
+
+def _tokens_inside(spans: list[tuple[int, int]], ranges: list[tuple[int, int]]) -> list[int]:
+    """How many token spans lie inside each range. Callers only pass ranges that no token crosses."""
+    return [sum(1 for start, end in spans if start >= low and end <= high) for low, high in ranges]
 
 
 def _paragraph_lengths(text: str) -> list[float]:
@@ -135,19 +166,24 @@ def _function_stationarity(tokens: list[str]) -> float:
 
 
 def score_window(text: str) -> float:
+    spans = token_spans(text)
     sentences = _sentences(text)
+    # Sentences are still tokenized one by one: a sentence end such as the Arabic question mark
+    # U+061F is also a letter of its script, so one token can cross a sentence boundary.
     lengths = [float(len(tokenize(sentence))) for sentence in sentences]
     f1 = _uniformity(lengths, 0.85)
     f2 = _clamp01((_marker_count(text) / max(1, len(sentences))) / 0.35)
-    f3 = _uniformity(_paragraph_lengths(text), 0.85)
+    # Blank lines never fall inside a token, so paragraph token counts come from the window spans.
+    f3 = _uniformity([float(count) for count in _tokens_inside(spans, _paragraph_ranges(text))], 0.85)
     comma_counts = [float(sum(sentence.count(mark) for mark in COMMA_CHARS)) for sentence in sentences]
     f4 = _uniformity(comma_counts, 1.0)
-    ttr = _ttr(tokenize(text))
+    tokens = [text[start:end] for start, end in spans]
+    ttr = _ttr(tokens)
     if ttr < 0.32 or (ttr > 0.72 and f1 > 0.55):
         f5 = 0.65
     else:
         f5 = 0.28
-    f6 = _function_stationarity(tokenize(text))
+    f6 = _function_stationarity(tokens)
     return _W1 * f1 + _W2 * f2 + _W3 * f3 + _W4 * f4 + _W5 * f5 + _W6 * f6
 
 

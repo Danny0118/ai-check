@@ -1302,8 +1302,21 @@ _LEGACY = {
 }
 
 
+_CATALOG_CACHE: dict[str, dict[str, str]] = {}
+
+
 def catalog(lang: str | None) -> dict[str, str]:
     code = normalize_lang(lang)
+    cached = _CATALOG_CACHE.get(code)
+    if cached is None:
+        cached = _build_catalog(code)
+        _CATALOG_CACHE[code] = cached
+    # A fresh shallow copy each call, as before: a caller that edits the returned dict
+    # cannot change what later calls return. Values are strings, so a shallow copy is enough.
+    return dict(cached)
+
+
+def _build_catalog(code: str) -> dict[str, str]:
     if code == "zh-Hant":
         return _zh()
     if code == "en":

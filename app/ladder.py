@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from app.copy import DISCLAIMER_VERSION, SCHEMA
-from app.l0_heuristic import score_text
+from app.l0_heuristic import HeuristicScore, score_text
 from app.l0_path_b import CuePathBDebug
 from app.l2_byok import ProviderSpec
 
@@ -48,6 +48,9 @@ class LadderOutcome:
     notes: list[str] = field(default_factory=list)
     cost_mode: str = "ZERO_COST"
     path_b: CuePathBDebug | None = None
+    # The L0 result this outcome was built from, kept so a later step on the same essay can reuse it.
+    # Not part of export().
+    l0_score: HeuristicScore | None = None
 
     def export(self) -> dict[str, object]:
         return {
@@ -70,8 +73,7 @@ class LadderOutcome:
         }
 
 
-def _run_l0(essay: str) -> LevelRun:
-    scored = score_text(essay)
+def _run_l0(scored: HeuristicScore) -> LevelRun:
     return LevelRun(scored.percent, scored.method_id, "L0", scored.chunk_count)
 
 
@@ -83,8 +85,9 @@ def _secondary(run: LevelRun) -> dict[str, object]:
     }
 
 
-def _finish(primary: LevelRun, secondaries: list[LevelRun], base_notes: list[str], essay: str) -> LadderOutcome:
-    heuristic = score_text(essay)
+def _finish(
+    primary: LevelRun, secondaries: list[LevelRun], base_notes: list[str], heuristic: HeuristicScore
+) -> LadderOutcome:
     if primary.quality_level == "L2":
         cost_mode = "USER_BYOK"
     elif primary.quality_level == "L1":
@@ -105,9 +108,12 @@ def _finish(primary: LevelRun, secondaries: list[LevelRun], base_notes: list[str
         notes=base_notes,
         cost_mode=cost_mode,
         path_b=heuristic.path_b,
+        l0_score=heuristic,
     )
 
 
 def run_ladder(spec: LadderInput, caller: object) -> LadderOutcome:
     del caller
-    return _finish(_run_l0(spec.essay), [], [], spec.essay)
+    # L0 is deterministic for a given essay, so score it once and reuse the result for the confidence fields.
+    scored = score_text(spec.essay)
+    return _finish(_run_l0(scored), [], [], scored)

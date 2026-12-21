@@ -16,7 +16,7 @@ from app.check_v2.stubs import score_C, score_F, score_W
 from app.check_v2.synthesis import synthesize
 from app.chunking import tokenize
 from app.l0_heuristic import METHOD_ID as L0_METHOD_ID
-from app.l0_heuristic import score_text
+from app.l0_heuristic import HeuristicScore, score_text
 
 S_BANDS: tuple[tuple[float, int], ...] = ((65.0, 3), (50.0, 2), (35.0, 1))
 M_BANDS: tuple[tuple[float, int], ...] = ((80.0, 3), (55.0, 2), (30.0, 1))
@@ -31,10 +31,11 @@ def band_score(percent: float, bands: tuple[tuple[float, int], ...]) -> int:
     return 0
 
 
-def s_vote_from_l0(text: str) -> tuple[Vote, Stability]:
+def s_vote_from_l0(text: str, l0_score: HeuristicScore | None = None) -> tuple[Vote, Stability]:
+    """l0_score, when given, must be score_text(text) for this same text; it is reused instead of scoring again."""
     if not tokenize(text):
         return Vote(id="S", score=0, status="missing", reasons=("l0:no_text",), method_ids=(L0_METHOD_ID,)), "low"
-    result = score_text(text)
+    result = score_text(text) if l0_score is None else l0_score
     score = band_score(result.percent, S_BANDS)
     reasons = [f"l0:percent={result.percent}", f"l0:confidence={result.confidence_label}"]
     # Short drafts swing widely, so S stays at 1 or below on low L0 confidence (FPR-first).
@@ -119,8 +120,9 @@ def _votes_and_stability(
     text: str,
     lane_a_result: Mapping[str, object] | None,
     lane_b_sources: LaneBSources,
+    l0_score: HeuristicScore | None = None,
 ) -> tuple[list[Vote], Stability]:
-    s_vote, stability = s_vote_from_l0(text)
+    s_vote, stability = s_vote_from_l0(text, l0_score)
     readings = [*_lane_a_readings(lane_a_result), *_lane_b_readings(lane_b_sources)]
     votes = [
         score_F(text),
@@ -145,6 +147,9 @@ def run_check(
     text: str,
     lane_a_result: Mapping[str, object] | None = None,
     lane_b_sources: LaneBSources = None,
+    *,
+    l0_score: HeuristicScore | None = None,
 ) -> dict[str, object]:
-    votes, stability = _votes_and_stability(text, lane_a_result, lane_b_sources)
+    """Pass l0_score=score_text(text) only when the caller already scored this same text."""
+    votes, stability = _votes_and_stability(text, lane_a_result, lane_b_sources, l0_score)
     return synthesize(votes, stability=stability).as_dict()

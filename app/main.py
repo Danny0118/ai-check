@@ -1009,7 +1009,8 @@ def create_app(caller: ChatCaller | None = None) -> FastAPI:
         check_v2_report: dict[str, object] | None
         try:
             # Local only (ZERO_COST): M reuses the lane readings already fetched above.
-            check_v2_report = run_check(essay, lane_a_result, assist_reading)
+            # outcome.l0_score is score_text(essay) from the ladder on this same essay; reuse it for S.
+            check_v2_report = run_check(essay, lane_a_result, assist_reading, l0_score=outcome.l0_score)
         except Exception as exc:  # A hard Check error must surface as H2 whole FAIL, not a 500.
             LOGGER.warning("score check_v2 failed type=%s", type(exc).__name__)
             check_v2_report = None
