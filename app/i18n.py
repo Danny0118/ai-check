@@ -95,10 +95,43 @@ LANGS: tuple[tuple[str, str], ...] = (
 
 LANG_IDS = frozenset(code for code, _name in LANGS)
 
+# Explicit string literals for cookie writes. CodeQL tracks these as safe cookie values;
+# do not replace with a comprehension over LANGS if the cookie path must stay clean.
+COOKIE_LANG_IDS: tuple[str, ...] = (
+    "zh-Hant",
+    "zh-Hans",
+    "en",
+    "ja",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "it",
+    "nl",
+    "vi",
+    "id",
+    "th",
+    "ru",
+    "uk",
+    "ar",
+    "hi",
+    "tr",
+    "pl",
+)
+
 
 def normalize_lang(value: str | None) -> str:
     if value in LANG_IDS:
         return str(value)
+    return "zh-Hant"
+
+
+def cookie_lang_id(value: str | None) -> str:
+    """Language id safe to store in a cookie: only a literal from COOKIE_LANG_IDS."""
+    for allowed in COOKIE_LANG_IDS:
+        if value == allowed:
+            return allowed
     return "zh-Hant"
 
 
