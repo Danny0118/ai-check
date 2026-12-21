@@ -271,8 +271,34 @@ def _panel_tag(page: str, panel_id: str) -> str:
     return match.group(0)
 
 
+class _NonScriptText(HTMLParser):
+    """Collects text outside script elements; used so ui-pack JSON is not treated as chrome."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._script_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        del attrs
+        if tag.lower() == "script":
+            self._script_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "script" and self._script_depth:
+            self._script_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._script_depth == 0:
+            self.parts.append(data)
+
+
 def _visible(page: str) -> str:
-    return re.sub(r"<script\b.*?</script>", "", page, flags=re.DOTALL)
+    """Page text with script element content omitted (HTMLParser, not a tag-filter regex)."""
+    parser = _NonScriptText()
+    parser.feed(page)
+    parser.close()
+    return "".join(parser.parts)
 
 
 @pytest.mark.parametrize("lang", LANGS)
